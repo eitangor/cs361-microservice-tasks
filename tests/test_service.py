@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from task_service import datastore
-from task_service.service import create_task, retrieve_tasks
+from task_service.service import create_task, retrieve_tasks, update_task
 
 
 class TaskServiceTests(unittest.TestCase):
@@ -61,6 +61,73 @@ class TaskServiceTests(unittest.TestCase):
         status,error=retrieve_tasks({"course":"CS361"})
         self.assertEqual(status,400)
         self.assertEqual(error["field"],"course")
+
+    def test_update_task_preserves_omitted_fields(self):
+        original=self.create(title="Original",description="Keep me")
+
+        status,updated=update_task(
+            original["task_id"],
+            {"title":"  Revised  ","status":"completed"},
+        )
+
+        self.assertEqual(status,200)
+        self.assertEqual(updated["title"],"Revised")
+        self.assertEqual(updated["status"],"completed")
+        self.assertEqual(updated["description"],"Keep me")
+        self.assertEqual(updated["created_at"],original["created_at"])
+        self.assertNotEqual(updated["updated_at"],original["updated_at"])
+        self.assertEqual(datastore.get_task(original["task_id"]),updated)
+
+    def test_update_task_can_clear_nullable_fields(self):
+        original=self.create()
+
+        status,updated=update_task(
+            original["task_id"],
+            {"due_date":None,"assignee":None},
+        )
+
+        self.assertEqual(status,200)
+        self.assertIsNone(updated["due_date"])
+        self.assertIsNone(updated["assignee"])
+
+    def test_invalid_update_is_atomic(self):
+        original=self.create()
+
+        status,error=update_task(
+            original["task_id"],
+            {"status":"done","priority":"urgent"},
+        )
+
+        self.assertEqual(status,400)
+        self.assertEqual(error["error"],"validation_error")
+        self.assertEqual(len(error["details"]),2)
+        self.assertEqual(datastore.get_task(original["task_id"]),original)
+
+    def test_update_rejects_protected_and_unknown_fields(self):
+        original=self.create()
+
+        status,error=update_task(
+            original["task_id"],
+            {"task_id":"replacement","course":"CS361"},
+        )
+
+        self.assertEqual(status,400)
+        self.assertEqual(
+            {detail["field"] for detail in error["details"]},
+            {"task_id","course"},
+        )
+        self.assertEqual(datastore.get_task(original["task_id"]),original)
+
+    def test_update_rejects_empty_body(self):
+        original=self.create()
+        status,error=update_task(original["task_id"],{})
+        self.assertEqual(status,400)
+        self.assertEqual(error["field"],"body")
+
+    def test_update_unknown_task(self):
+        status,error=update_task("missing-task",{"status":"completed"})
+        self.assertEqual(status,404)
+        self.assertEqual(error["error"],"not_found")
 
 
 if __name__ == "__main__":

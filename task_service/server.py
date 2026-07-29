@@ -3,8 +3,7 @@ from __future__ import annotations
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
-
-from task_service.service import create_task, retrieve_tasks
+from task_service.service import create_task, retrieve_tasks, update_task
 
 
 class TaskRequestHandler(BaseHTTPRequestHandler):
@@ -29,6 +28,20 @@ class TaskRequestHandler(BaseHTTPRequestHandler):
             return
         payload=self._read_json()
         status,body=create_task(payload)
+        self._send(status,body)
+
+    def do_PATCH(self):
+        parsed=urlparse(self.path)
+        prefix="/tasks/"
+        if not parsed.path.startswith(prefix):
+            self._send(404,{"error":"not_found","message":"Endpoint not found."})
+            return
+        task_id=parsed.path[len(prefix):]
+        if not task_id or "/" in task_id:
+            self._send(404,{"error":"not_found","message":"Endpoint not found."})
+            return
+        payload=self._read_json()
+        status,body=update_task(task_id,payload)
         self._send(status,body)
 
     def _read_json(self):

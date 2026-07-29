@@ -29,7 +29,8 @@ class HttpTests(unittest.TestCase):
             with urlopen(req) as response:
                 return response.status,json.loads(response.read())
         except HTTPError as error:
-            return error.code,json.loads(error.read())
+            with error:
+                return error.code,json.loads(error.read())
 
     def test_post_then_get(self):
         status,task=self.request("POST","/tasks",{"title":"Homework","status":"in_progress"})
@@ -43,6 +44,44 @@ class HttpTests(unittest.TestCase):
         status,error=self.request("POST","/tasks",{"priority":"high"})
         self.assertEqual(status,400)
         self.assertEqual(error["error"],"validation_error")
+
+    def test_patch_task(self):
+        _,task=self.request("POST","/tasks",{"title":"Homework","priority":"low"})
+
+        status,updated=self.request(
+            "PATCH",
+            f"/tasks/{task['task_id']}",
+            {"status":"completed"},
+        )
+
+        self.assertEqual(status,200)
+        self.assertEqual(updated["status"],"completed")
+        self.assertEqual(updated["title"],"Homework")
+        self.assertEqual(updated["priority"],"low")
+
+        _,data=self.request("GET","/tasks?status=completed")
+        self.assertEqual(data["tasks"],[updated])
+
+    def test_patch_rejects_invalid_update(self):
+        _,task=self.request("POST","/tasks",{"title":"Homework"})
+
+        status,error=self.request(
+            "PATCH",
+            f"/tasks/{task['task_id']}",
+            {"created_at":"2000-01-01T00:00:00Z"},
+        )
+
+        self.assertEqual(status,400)
+        self.assertEqual(error["field"],"created_at")
+
+    def test_patch_unknown_task(self):
+        status,error=self.request(
+            "PATCH",
+            "/tasks/missing-task",
+            {"status":"completed"},
+        )
+        self.assertEqual(status,404)
+        self.assertEqual(error["error"],"not_found")
 
 
 if __name__ == "__main__":
