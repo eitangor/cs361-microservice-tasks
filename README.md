@@ -85,20 +85,24 @@ Response format:
 }
 ```
 
-## Endpoint reserved for Stephen
+### `PATCH /tasks/{task_id}`
 
 ```text
 PATCH /tasks/{task_id}
 ```
 
-The shared datastore exposes `get_task(task_id)` and `replace_task(task_id, replacement)`. The validation module exposes allowed fields, statuses, priorities, and date helpers.
+Updates one or more client fields on an existing task. Fields omitted from the
+request remain unchanged.
 
-Expected PATCH behavior:
+Example request:
 
-- `200 OK` for a valid update
-- Preserve omitted fields
-- Reject protected fields
-- `400 Bad Request` for invalid input
-- `404 Not Found` for an unknown task
-- Update `updated_at`
-- Apply updates atomically
+```json
+{
+  "status": "completed",
+  "priority": "low"
+}
+```
+
+Returns `200 OK` and the updated task. Invalid input, including attempts to
+change `task_id`, `created_at`, or `updated_at`, returns `400 Bad Request`
+without modifying the task. An unknown task ID returns `404 Not Found`.

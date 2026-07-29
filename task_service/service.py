@@ -4,7 +4,12 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from task_service import datastore
-from task_service.validation import parse_iso_8601, validate_create, validate_filters
+from task_service.validation import (
+    parse_iso_8601,
+    validate_create,
+    validate_filters,
+    validate_update,
+)
 
 
 def utc_now() -> str:
@@ -37,6 +42,27 @@ def retrieve_tasks(filters):
         return 400, _error(errors)
     tasks=[task for task in datastore.list_tasks() if _matches(task,filters)]
     return 200, {"tasks":tasks,"count":len(tasks)}
+
+
+def update_task(task_id, payload):
+    errors=validate_update(payload)
+    if errors:
+        return 400, _error(errors)
+
+    current=datastore.get_task(task_id)
+    if current is None:
+        return 404, {"error":"not_found","message":f"Task '{task_id}' was not found"}
+
+    replacement=current.copy()
+    replacement.update(payload)
+    if "title" in payload:
+        replacement["title"]=payload["title"].strip()
+    replacement["updated_at"]=utc_now()
+
+    updated=datastore.replace_task(task_id,replacement)
+    if updated is None:
+        return 404, {"error":"not_found","message":f"Task '{task_id}' was not found"}
+    return 200, updated
 
 
 def _matches(task, filters):
